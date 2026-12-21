@@ -913,7 +913,7 @@ const HAIR = {
   ],
   times: ['Утро, с 09:00', 'День', 'Вечер']
 };
-const CP = { service: 'consult', len: '', cur: '', want: '', master: '', day: '', time: '', open: false };
+const CP = { service: 'consult', origin: '', len: '', cur: '', want: '', master: '', day: '', time: '', open: false };
 const F = {};
 const isColor = () => CP.service === 'consult';
 function silhouette(y) {
@@ -961,10 +961,20 @@ function renderBooking() {
   // любая ссылка «#booking» открывает панель
   document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href="#booking"]'); if (!a || a.closest('#booking')) return; e.preventDefault(); if (!CP.open) openPanel({}); });
 }
+// фото в сводке для услуг без окрашивания: своих фото ногтей у салона нет, показываем зал
+function svcPhoto(id) {
+  const rec = ITEMS[id]; if (!rec) return null;
+  if (id === 'cut-m') return { img: 'images/men-fade-2.jpg', pos: '50% 40%', cap: 'Мужская стрижка, работа салона' };
+  if (rec.tab.id === 'cuts') return { img: 'images/blond-ash-cut.jpg', pos: '50% 40%', cap: 'Стрижка, работа салона' };
+  if (id === 'bio') return { img: 'images/curls-bio.jpg', pos: '50% 40%', cap: 'Биозавивка, работа салона' };
+  return { img: 'images/hall-1.jpg', pos: '50% 50%', cap: 'Зал салона' };
+}
 function drawSvc() {
   const rec = ITEMS[CP.service];
   const opts = [{ v: 'consult', t: 'Консультация по окрашиванию' }];
-  if (rec) opts.push({ v: CP.service, t: rec.item.name + ', ' + priceText(rec.item) });
+  // услуга, с которой открыли панель, остаётся в чипах: к ней можно вернуться
+  const og = ITEMS[CP.origin];
+  if (og) opts.push({ v: CP.origin, t: og.item.name + ', ' + priceText(og.item) });
   $('#cp-svc').replaceChildren(...(opts.length > 1 ? opts.map(o => h('button', { class: 'ch', type: 'button', 'data-v': o.v, 'aria-pressed': String(CP.service === o.v || (o.v === 'consult' && isColor())), onclick: () => { CP.service = o.v; drawSvc(); sync(); } }, o.t)) : []));
   $('#cp-hair').hidden = !isColor();
   set('cp-h', isColor() ? 'Заявка на консультацию' : 'Запись: ' + rec.item.name.toLowerCase());
@@ -976,7 +986,7 @@ function drawSvc() {
   $('#q-ms').replaceChildren(...[{ name: '', role: '' }, ...ms].map(m => h('button', { class: 'ch', type: 'button', 'data-v': m.name, 'aria-pressed': String(CP.master === m.name), onclick: () => { CP.master = m.name; press($('#q-ms'), m.name); sync(); } }, m.name || 'Любой мастер')));
 }
 function openPanel({ service, master, want } = {}) {
-  if (service) CP.service = service === 'color' || service === 'dark-out' || !ITEMS[service] ? 'consult' : service;
+  if (service) { CP.service = service === 'color' || service === 'dark-out' || !ITEMS[service] ? 'consult' : service; CP.origin = CP.service === 'consult' ? '' : CP.service; }
   if (service === 'dark-out') want = 'dark-out';
   if (want) { CP.want = want; press($('#q-want'), want); }
   if (master !== undefined) CP.master = master || '';
@@ -996,7 +1006,7 @@ const prefill = openPanel;
 
 /* сводка справа (ПК) и панель снизу (телефон) */
 function sync() {
-  const d = collect(), w = HAIR.wants.find(x => x.id === CP.want);
+  const d = collect(), w = isColor() ? HAIR.wants.find(x => x.id === CP.want) : null, sp = isColor() ? null : svcPhoto(CP.service);
   const tone = C.tones.find(t => t.id === (document.documentElement.dataset.tone || 'pink'));
   const left = isColor() ? [!CP.len && 'длину', !CP.cur && 'цвет', !CP.want && 'результат'].filter(Boolean) : [];
   set('cp-step', left.length ? 'Осталось выбрать: ' + left.join(', ') : 'Можно отправлять');
@@ -1005,7 +1015,8 @@ function sync() {
     h('button', { class: 'btn btn--paper', type: 'button', onclick: () => sendRequest('wa') }, icon('wa'), 'WhatsApp'),
     h('button', { class: 'btn btn--line', type: 'button', onclick: () => sendRequest('tg') }, icon('tg'), 'Telegram'));
   $('#sum').replaceChildren(
-    h('figure', { class: 'sum__ph' }, h('img', { src: w && w.img ? w.img : tone.main, alt: '', style: 'object-position:' + (w ? w.pos : tone.pos) }), h('span', { text: w && w.img ? w.label : 'Ваша заявка' })),
+    sp ? h('figure', { class: 'sum__ph' }, h('img', { src: sp.img, alt: '', style: 'object-position:' + sp.pos }), h('span', { text: sp.cap }))
+      : h('figure', { class: 'sum__ph' }, h('img', { src: w && w.img ? w.img : tone.main, alt: '', style: 'object-position:' + (w ? w.pos : tone.pos) }), h('span', { text: w && w.img ? w.label : 'Ваша заявка' })),
     h('dl', null, row('Услуга', d.service), row('Длина', d.len), row('Цвет сейчас', d.cur), row('Хочу', d.want), row('Мастер', d.master || 'любой'), row('Когда', [d.day && fmtDate(d.day), d.time].filter(Boolean).join(', '))),
     h('p', { class: 'sum__price', text: d.price }), sendBtns(), h('p', { class: 'send__note', id: 'send-note', 'aria-live': 'polite' }));
   $('#cp-bar').replaceChildren(h('p', { text: left.length ? 'Осталось выбрать: ' + left.join(', ') : [d.want || d.service, d.day && fmtDate(d.day), d.time].filter(Boolean).join(', ') }), sendBtns());
